@@ -1,0 +1,16 @@
+{
+  "tensormesh": [
+    ["5FCwisNnEaeHdBA9psQF4di3b5aBvFBdscoKSEgPDhzcSKag", "https://edge-11.f.tensormesh.app", "qwen/qwen3-8b"],
+    ["5GbVtBWN86giCBq16H7GVSCAcs6xXJfqjA5NADiZyNDmxCzX", "https://edge-14.f.tensormesh.app", "qwen/qwen3-8b"],
+    ["5GeLCDCkEJFpsSprKtaeh8JLmoWPkSTRXRjPGG3Xj8eRRim4", "https://edge-16.f.tensormesh.app", "qwen/qwen3-8b"],
+    ["5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK", "https://edge-24.f.tensormesh.app", "qwen/qwen3-8b"]
+  ],
+  "brilliantnodes": [
+    ["5DykR66LTabd1mZP1pAd5vwcW6Kn9ejWNpYYNKJSAttGiQiL", "https://m1.mn.brilliantnodes.com", "qwen/qwen3-4b"],
+    ["5HnBL6oNTsRNoRJM75TJ7y5yWzpdGoV9BWsGXvzvQLTcCDbD", "https://m3.mn.brilliantnodes.com", "qwen/qwen3-4b"],
+    ["5GR5pw2TcFPtaH6puGgrbxeUW2NArznaVWnyFeamJdHJ1S5c", "https://m4.mn.brilliantnodes.com", "qwen/qwen3-4b"]
+  ],
+  "chartduck": [["5GhJkDwt29AiG2KjeSmcmvCDSgzLayEnD1FBAXsmmfeQVuLB", "https://flop.chartduck.com", "qwen/qwen3-8b"]],
+  "kairost": [["5D4tnhPP2VNVQE8Buq8T2Vox8wUTdDG44MAz2A1BFqKtfsgG", "https://flop-miner-02.44165165.xyz", "qwen/qwen3-8b"]],
+  "arsenikt": [["5HYuT94zqfypyJft8Ns5o8FMtRTqMwRTMqdrSDyp3kCjT5Ti", "https://flop-tn-miner-01.tail161496.ts.net", "qwen/qwen3-4b"]]
+}
