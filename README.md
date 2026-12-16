@@ -24,6 +24,18 @@ Lần đầu tự tạo ví ở `state-testnet/wallet.json`. Sao lưu mnemonic �
 
 Xem số liệu chính thức đang áp dụng: https://faucet.flop.network/limits
 
+## Chọn miner
+
+- Danh sách: `miners.json` (có sẵn) cộng `miners-auto.json`. Chạy `node refresh-miners.mjs` mỗi ngày một lần để thêm miner mới được gateway của Flop chấp nhận (lấy từ issue flop-labs/network#1884).
+- Thứ tự thử: miner từng chốt sổ thành công trước, miner chưa thử sau, miner từng không phản hồi xếp cuối. Cùng hạng thì chọn ngẫu nhiên, mỗi nhà vận hành chỉ thử 1 miner mỗi lượt.
+- Trước khi chi, hỏi `/session/offer` của miner: 200 là đang nhận phiên (bỏ qua nếu cọc tối thiểu của nó cao hơn số định chi), 503 là đầy hoặc ngừng nên bỏ qua.
+
+## RPC
+
+- Thử lần lượt: `wss://testnet.flop.network` (chính thức), rồi `wss://flop-testnet-rpc.publicnode.com`, `wss://flop-testnet-rpc.rubynodes.io` (RPC cộng đồng, nguồn: flop-labs/network#2642).
+- Mỗi RPC phải trả đúng genesis hash của testnet (`0x918abd58...d800`) và không chậm quá 2 phút, nếu không thì chuyển RPC khác.
+- Đổi danh sách: `FLOP_RPC=wss://a,wss://b node farm.mjs`.
+
 ## Lệnh khác
 
 - `node bal.mjs <địa chỉ>`: số dư.

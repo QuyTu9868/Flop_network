@@ -1,6 +1,7 @@
 // Print the bot wallet's address, FLOP balance, agent voucher balance and last 24h activity. Read-only.
 import { readFile } from 'node:fs/promises';
 import { ApiPromise, WsProvider } from '@polkadot/api';
+import { connectFresh } from './node-guard.mjs';
 import { Keyring } from '@polkadot/keyring';
 import { cryptoWaitReady } from '@polkadot/util-crypto';
 
@@ -18,10 +19,11 @@ const count = (re) => recent.filter((l) => re.test(l)).length;
 console.log(`Vi: ${address}`);
 console.log(`24h: claim OK ${count(/faucet: OK/)}, claim loi ${count(/faucet: FAIL/)}, chi OK ${count(/spend: OK/)}, chi loi ${count(/spend: FAIL/)}`);
 
-const api = await ApiPromise.create({ provider: new WsProvider('wss://testnet.flop.network'), noInitWarn: true, throwOnConnect: true });
+const api = await connectFresh((url) => ApiPromise.create({ provider: new WsProvider(url), noInitWarn: true, throwOnConnect: true }), undefined, 'testnet');
 const { data } = await api.query.system.account(address);
 const voucher = await api.query.assets.account(AGENT_VOUCHER, address);
 const toFlop = (n) => (Number(n) / 1e18).toFixed(3);
 console.log(`FLOP: ${toFlop(data.free.toBigInt())}`);
 console.log(`Voucher: ${toFlop(voucher.isSome ? voucher.unwrap().balance.toBigInt() : 0n)}`);
 await api.disconnect();
+process.exit(); // a dead RPC node tried earlier can leave a timer running
