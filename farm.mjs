@@ -1,15 +1,16 @@
 // Flop farm: claim faucet -> spend balance on inference. Safe to run repeatedly.
 // Usage: node farm.mjs            (uses .env-style vars below)
-// Env: FLOP_NETWORK=devnet|testnet, RESERVE_FLOP=0.2, PROMPT="...". Miners: miners.json
+// Env: FLOP_NETWORK=devnet|testnet, RESERVE_FLOP=0.2, PROMPT="...", FLOP_RPC=wss://a,wss://b. Miners: miners.json + miners-auto.json
 import { readFile, writeFile, mkdir, appendFile, unlink } from 'node:fs/promises';
 import { u8aToHex, stringToU8a } from '@polkadot/util';
 import { existsSync } from 'node:fs';
 import { Keyring } from '@polkadot/keyring';
 import { cryptoWaitReady, mnemonicGenerate } from '@polkadot/util-crypto';
 import { FlopClient, requestFaucetFunding, runDirectSession } from '@flop-labs/sdk';
+import { connectFresh } from './node-guard.mjs';
+import { rankMiners } from './rank.mjs';
 
 const NETWORK = process.env.FLOP_NETWORK || 'devnet';
-const RPC = { devnet: 'wss://rpc.devnet.flop.network', testnet: 'wss://testnet.flop.network' }[NETWORK];
 const RESERVE = Number(process.env.RESERVE_FLOP || 0.2); // keep for tx fees
 const MIN_SPEND = 0.9; // most miners refuse less
 const MIN_FEE = 0.04; // one open costs about 0.02
@@ -87,11 +88,17 @@ async function spend(api, pair) {
   // Spend even when fees are high, as long as the multiplier is at most MAX_FEE_MULT.
   const mult = Number((await api.query.transactionPayment.nextFeeMultiplier()).toBigInt()) / 1e18;
   if (mult > MAX_FEE_MULT) return log(`spend: fee multiplier ${mult.toFixed(1)}x > ${MAX_FEE_MULT}x, skip`);
-  // Random operator first, so no single operator gets most of the spend.
-  const groups = Object.values(JSON.parse(await readFile('./miners.json', 'utf8'))).sort(() => Math.random() - 0.5);
+  // Miners that settled last time go first, untried next, unresponsive last; ties are random,
+  // so no single operator gets most of the spend. One miner per operator per run.
+  const rank = rankMiners(await readFile(`${DIR}/farm.log`, 'utf8').catch(() => ''));
+  const byRank = (a, b) => rank(a[1]) - rank(b[1]) || Math.random() - 0.5;
+  const merged = {};
+  for (const f of ['./miners.json', './miners-auto.json']) {
+    for (const [op, g] of Object.entries(JSON.parse(await readFile(f, 'utf8').catch(() => '{}')))) (merged[op] ??= []).push(...g);
+  }
+  const picks = Object.values(merged).map((group) => [...group].sort(byRank)[0]).sort(byRank);
   let attempts = 0;
-  for (const group of groups) {
-    const [miner, endpoint, model] = group[Math.floor(Math.random() * group.length)];
+  for (const [miner, endpoint, model] of picks) {
     // Re-read every attempt: funds of a stuck channel have left the free balance, so they are not spent twice.
     const { data } = await api.query.system.account(pair.address);
     const free = Number(data.free.toBigInt()) / 1e18;
@@ -99,8 +106,13 @@ async function spend(api, pair) {
     // A first grant is only 1 FLOP: keep a smaller fee reserve, or the wallet can never spend and never claim again.
     if (amount < MIN_SPEND && free >= MIN_SPEND + MIN_FEE) amount = MIN_SPEND;
     if (amount < MIN_SPEND) return log(`spend: balance ${free} too low, skip`);
-    const probe = await fetch(`${endpoint}/session/info`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
-    if (probe?.status !== 401) continue; // a live miner answers 401 with a challenge
+    // 200 = takes a session now (skip if its minimum escrow is above our amount); 401 = no public offer:
+    // only tried when it did not fail before; anything else (503 full or retired, timeout) is skipped.
+    const offer = await fetch(`${endpoint}/session/offer`, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (offer?.status === 200) {
+      const min = Number((await offer.json().catch(() => ({}))).offer?.minEscrow ?? 0) / 1e18;
+      if (min > amount) continue;
+    } else if (!(offer?.status === 401 && rank(endpoint) < 2)) continue;
     await log(`spend: ${amount} FLOP -> ${endpoint} ${model}`);
     try {
       const r = await runDirectSession({
@@ -127,7 +139,8 @@ await log(`=== ${NETWORK} run, address ${pair.address}`);
 
 // A faucet outage must not stop spending what the wallet already holds.
 await claimFaucet(pair).catch((e) => log(`faucet: FAIL ${e.message}`));
-const client = await FlopClient.createWithKeypair(RPC, pair);
+// Official RPC first, community nodes when it is down or behind (rpc.mjs).
+const client = await connectFresh((url) => FlopClient.createWithKeypair(url, pair), (c) => c.api, NETWORK);
 try {
   await spend(client.api, pair);
 } catch (e) {
@@ -136,3 +149,5 @@ try {
 } finally {
   await client.disconnect();
 }
+// A socket to a dead RPC node can leave a polkadot timer running: exit instead of hanging.
+process.exit();

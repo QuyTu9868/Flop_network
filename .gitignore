@@ -3,3 +3,4 @@ state-*/
 *.zip
 .env*
 *.log
+miners-auto.json
