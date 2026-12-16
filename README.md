@@ -15,9 +15,14 @@ Lần đầu tự tạo ví ở `state-testnet/wallet.json`. Sao lưu mnemonic �
 
 ## Cách hoạt động
 
-1. Claim: POST `https://faucet.flop.network/v1/testnet/agent-claims`, ký `flop-faucet-agent/v1|genesis|address|nonce`. 10 FLOP mỗi ví mỗi 24 giờ. Phải chi lần trước mới claim tiếp (`agent_spend_missing`).
+1. Claim: POST `https://faucet.flop.network/v1/testnet/agent-claims`, ký `flop-faucet-agent/v1|genesis|address|nonce`. Lần đầu được 1 FLOP. Sau đó mỗi lần claim được **gấp 2 số FLOP đã chi thành công** kể từ lần claim trước (tối thiểu 0.425), tối đa **1000 FLOP mỗi 24 giờ** (tính lùi 24 giờ từ hiện tại). Chưa chi thì không claim tiếp được (`agent_spend_missing`).
 2. Chi: `runDirectSession` trả thẳng cho miner trong `miners.json` (chọn ngẫu nhiên, tối đa 3 lần thử). Chi hết số dư trừ `RESERVE_FLOP` (mặc định 0.2), tối thiểu 0.9. Tiền chi là trả thật, không hoàn phần dư.
-3. Faucet hay báo `faucet_busy`: chạy lại mỗi vài phút tới khi được, ví dụ vòng lặp `while true; do node farm.mjs; sleep 60; done`. Chi xong thì dừng, claim tiếp sau 24 giờ.
+3. Phí mạng: vẫn chi khi phí đang cao, miễn hệ số phí từ 100x trở xuống (đổi bằng `MAX_FEE_MULT`). Trên 100x thì bỏ qua lượt đó.
+4. Chạy lặp liên tục: `while true; do node farm.mjs; sleep 60; done`. Mỗi vòng claim rồi chi hết, chi xong lại claim tiếp. Faucet báo `faucet_busy` thì vòng sau thử lại.
+
+**Chi càng nhiều, faucet cấp càng nhiều**: chi 50 FLOP thành công thì lần sau được 100 FLOP, cho tới trần 1000 FLOP mỗi 24 giờ. Chỉ phiên chốt sổ (settle) thành công mới được tính. Voucher tính theo tiền đã chi qua inference, thực tế khoảng 0.9 voucher cho mỗi FLOP sau khi trừ phí.
+
+Xem số liệu chính thức đang áp dụng: https://faucet.flop.network/limits
 
 ## Lệnh khác
 

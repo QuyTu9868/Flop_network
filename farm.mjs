@@ -14,6 +14,7 @@ const RESERVE = Number(process.env.RESERVE_FLOP || 0.2); // keep for tx fees
 const MIN_SPEND = 0.9; // most miners refuse less
 const MIN_FEE = 0.04; // one open costs about 0.02
 const MAX_ATTEMPTS = 3;
+const MAX_FEE_MULT = Number(process.env.MAX_FEE_MULT || 100); // spend even when fees are high, up to 100x
 const REST_MS = 60 * 60_000;
 const PROMPT = process.env.PROMPT || 'Summarize in 3 bullet points why verifiable AI inference matters.';
 const IDX = Number(process.env.WALLET_INDEX || 0);
@@ -39,8 +40,14 @@ async function loadWallet() {
 // Testnet agent claim, same format as faucet.flop.network web page.
 const FAUCET = 'https://faucet.flop.network';
 async function claimTestnet(pair) {
-  const mark = `${DIR}/faucet-${today}.json`;
-  if (existsSync(mark)) return log('faucet: already claimed today, skip');
+  // The faucet refills 2x settled spend (max 1000 FLOP per rolling 24h): claim again once a spend settled since the last claim.
+  const mark = `${DIR}/last-claim.txt`;
+  if (existsSync(mark)) {
+    const last = Number(await readFile(mark, 'utf8'));
+    const logText = await readFile(`${DIR}/farm.log`, 'utf8').catch(() => '');
+    const spent = logText.split('\n').some((l) => l.includes(' spend: OK') && Date.parse(l.slice(0, 24)) > last);
+    if (!spent) return log('faucet: nothing settled since last claim, skip');
+  }
   const { genesisHash } = await (await fetch(`${FAUCET}/chain`)).json();
   const nonceFile = `${DIR}/claim-nonce-${today}.txt`;
   const nonce = existsSync(nonceFile) ? (await readFile(nonceFile, 'utf8')).trim() : Date.now().toString();
@@ -56,7 +63,7 @@ async function claimTestnet(pair) {
   const ok = res.ok && r.success;
   if (!ok && ['transfer_failed', 'nonce_reused'].includes(r.reason)) await unlink(nonceFile);
   if (ok && r.status === 'finalized') await unlink(nonceFile);
-  if (ok) await writeFile(mark, JSON.stringify(r, null, 1));
+  if (ok) await writeFile(mark, String(Date.now()));
   await log(`faucet: ${ok ? 'OK' : 'FAIL'} status=${r.status ?? '-'} tx=${r.txHash ?? '-'} reason=${r.reason ?? '-'} ${r.error ?? ''}`);
 }
 
@@ -77,6 +84,9 @@ async function spend(api, pair) {
   const restFile = `${DIR}/spend-failed.txt`;
   const lastFail = Number(await readFile(restFile, 'utf8').catch(() => 0));
   if (Date.now() - lastFail < REST_MS) return log('spend: resting after a failed run, skip');
+  // Spend even when fees are high, as long as the multiplier is at most MAX_FEE_MULT.
+  const mult = Number((await api.query.transactionPayment.nextFeeMultiplier()).toBigInt()) / 1e18;
+  if (mult > MAX_FEE_MULT) return log(`spend: fee multiplier ${mult.toFixed(1)}x > ${MAX_FEE_MULT}x, skip`);
   // Random operator first, so no single operator gets most of the spend.
   const groups = Object.values(JSON.parse(await readFile('./miners.json', 'utf8'))).sort(() => Math.random() - 0.5);
   let attempts = 0;
@@ -96,6 +106,7 @@ async function spend(api, pair) {
       const r = await runDirectSession({
         api, signer: pair, miner, endpoint, model, prompt: PROMPT, via: 'force',
         maxFlop: BigInt(Math.round(amount * 100)) * 10n ** 16n,
+        maxFeeMultiplierRaw: BigInt(Math.round(MAX_FEE_MULT)) * 10n ** 18n, // the SDK's own ceiling is 50x
         onPrepared: (i) => writeFile(`${DIR}/session-${i.channelId}.json`, JSON.stringify(i), { mode: 0o600 }),
       });
       return log(`spend: OK channel=${r.channelId} tx=${r.settleTx}`);
